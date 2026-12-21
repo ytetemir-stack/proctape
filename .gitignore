@@ -1,0 +1,6 @@
+build/
+/proctape
+proctape.html
+proctape.json
+__pycache__/
+node_modules/
