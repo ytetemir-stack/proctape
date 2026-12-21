@@ -1,0 +1,64 @@
+.TH PROCTAPE 1 "" "proctape 0.1.0" "User Commands"
+.SH NAME
+proctape \- record the processes of a command as an interactive timeline
+.SH SYNOPSIS
+.B proctape
+.RI [ options ]
+.RB [ \-\- ]
+.I command
+.RI [ args ...]
+.SH DESCRIPTION
+Runs
+.I command
+and records every process it creates, directly or not: forks, execs, exits,
+signals, job-control stops and threads.
+The recording is saved as one HTML file that needs no network and no server.
+.SH OPTIONS
+.TP
+.BR \-o ", " \-\-output " \fIfile\fR"
+Where to save, by default
+.IR proctape.html .
+.B \-
+is standard output. A name ending in
+.I .json
+selects JSON.
+.TP
+.BR \-j ", " \-\-json
+Write JSON instead of HTML.
+.TP
+.BR \-t ", " \-\-tree
+Also print the process tree to standard error. Without
+.B \-o
+no file is written.
+.TP
+.BR \-d ", " \-\-detach
+Stop recording when the command exits, even if it left background processes.
+.TP
+.BR \-n ", " \-\-no\-args
+Record program names only. Arguments can contain passwords and tokens.
+.TP
+.BR \-q ", " \-\-quiet
+Do not print the summary line.
+.TP
+.BR \-h ", " \-\-help
+.TQ
+.BR \-V ", " \-\-version
+.SH EXIT STATUS
+The exit status of
+.IR command ,
+or 128+N if signal N killed it; 127 if it was not found, 126 if it could not
+be run, 125 if proctape itself failed.
+.SH NOTES
+Signals sent to proctape are passed on to
+.IR command .
+If
+.I command
+has exited and background processes are still running, Ctrl+C ends the
+recording and leaves them running.
+.PP
+Set-user-ID programs such as
+.BR sudo (8)
+do not gain privileges while they are traced by an unprivileged user.
+.SH SEE ALSO
+.BR strace (1),
+.BR ptrace (2)

@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>proctape</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --hover: rgba(11,11,11,.045);
+  --selected: rgba(37,125,224,.12); --accent: #257de0; --critical: #dc3c3d;
+  --p1: #257de0; --p2: #f47230; --p3: #00b894; --p4: #f2a600; --p5: #ee7fac;
+  --p6: #008a17; --other: #9a9a9a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --hover: rgba(255,255,255,.06);
+    --selected: rgba(51,140,237,.22); --accent: #338ced; --critical: #eb6263;
+    --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05; --p5: #e24d8b;
+    --p6: #0aac23; --other: #7d7d7d;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --hover: rgba(255,255,255,.06);
+  --selected: rgba(51,140,237,.22); --accent: #338ced; --critical: #eb6263;
+  --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05; --p5: #e24d8b;
+  --p6: #0aac23; --other: #7d7d7d;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  --label-w: 300px;
+  display: flex; flex-direction: column; min-height: 520px;
+  background: var(--page); color: var(--ink);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+button, input { font: inherit; color: inherit; }
+button {
+  height: 28px; padding: 0 10px; border: 1px solid var(--axis); border-radius: 6px;
+  background: var(--surface); cursor: pointer; white-space: nowrap;
+}
+button:hover { background: linear-gradient(var(--hover), var(--hover)), var(--surface); }
+button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[hidden] { display: none !important; }
+
+header { padding: 14px 20px 10px; display: flex; gap: 12px 40px; flex-wrap: wrap; align-items: flex-end; }
+header .what { flex: 1 1 340px; min-width: 0; }
+h1 { margin: 0; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats { display: flex; gap: 28px; flex-wrap: wrap; margin: 0; }
+.stats div { display: flex; flex-direction: column-reverse; }
+.stats dt { color: var(--ink-2); font-size: 12px; }
+.stats dd { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.2; }
+
+.controls { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px 10px; align-items: center; }
+.controls input { height: 28px; width: 220px; padding: 0 10px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); }
+.controls .gap { flex: 1; }
+
+main { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 0 20px 16px; }
+.card { background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 1px var(--grid); }
+#timeline { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+#side { width: 320px; overflow: auto; padding: 14px 16px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 12px 6px; color: var(--ink-2); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.swatch.fork { opacity: .35; }
+
+.strip { display: flex; flex: none; border-bottom: 1px solid var(--grid); }
+.strip .head { width: var(--label-w); flex: none; padding: 4px 12px; color: var(--ink-2); font-size: 12px; }
+.strip .plot { flex: 1; min-width: 0; position: relative; }
+#overview { height: 52px; cursor: crosshair; touch-action: none; }
+#overview svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#overview .area { fill: var(--accent); fill-opacity: .18; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#overview .shade { position: absolute; top: 0; bottom: 0; background: var(--page); opacity: .75; pointer-events: none; }
+#axis { height: 24px; font-variant-numeric: tabular-nums; }
+#axis span { position: absolute; top: 4px; padding-left: 4px; color: var(--ink-2); font-size: 11px; white-space: nowrap; }
+
+#scroll { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; outline-offset: -2px; }
+#rows { position: relative; }
+.row { position: absolute; left: 0; right: 0; height: 24px; display: flex; }
+.row:hover { background: var(--hover); }
+.row.selected { background: var(--selected); }
+.row .label {
+  width: var(--label-w); flex: none; display: flex; align-items: center; gap: 4px;
+  padding-right: 10px; overflow: hidden; white-space: nowrap; border-right: 1px solid var(--grid); cursor: pointer;
+}
+.row .toggle { width: 18px; height: 24px; flex: none; border: 0; padding: 0; background: none; color: var(--ink-2); font-size: 10px; }
+.row .text { overflow: hidden; text-overflow: ellipsis; }
+.row .args { color: var(--ink-2); }
+.row .plot { flex: 1; position: relative; overflow: hidden; cursor: pointer; touch-action: pan-y; }
+.row.context .text { opacity: .5; }
+.bar { position: absolute; top: 6px; height: 12px; }
+.bar.first { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.bar.last { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+.bar.fork { opacity: .35; }
+.bar.thread { top: 10px; height: 4px; opacity: .6; }
+.pause { position: absolute; top: 10px; height: 4px; background: var(--surface); }
+.dim .bar { opacity: .18; }
+.dim .bar.crit { opacity: 1; }
+.after { position: absolute; top: 3px; color: var(--ink-2); font-size: 11px; white-space: nowrap; padding-left: 6px; pointer-events: none; text-shadow: 0 0 2px var(--surface), 0 0 4px var(--surface); }
+.after b { color: var(--ink); font-weight: 600; }
+.bad { color: var(--critical); font-weight: 700; }
+.sig { position: absolute; top: 0; width: 16px; height: 24px; margin-left: -8px; }
+.sig::before { content: ""; position: absolute; left: 4px; top: 1px; border: 4px solid transparent; border-top: 6px solid var(--ink); }
+#links { position: absolute; top: 0; pointer-events: none; overflow: hidden; }
+#links path { stroke: var(--axis); fill: none; }
+.gridline { position: absolute; top: 0; width: 1px; background: var(--grid); pointer-events: none; }
+#cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-2); pointer-events: none; }
+#select { position: absolute; top: 0; background: var(--selected); pointer-events: none; }
+.empty { padding: 32px; color: var(--ink-2); text-align: center; }
+
+#side h2 { font-size: 14px; margin: 0 0 4px; overflow-wrap: anywhere; }
+#side h3 { font-size: 12px; margin: 16px 0 4px; color: var(--ink-2); font-weight: 600; }
+#side p { margin: 4px 0 10px; color: var(--ink-2); }
+#side dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 10px 0 0; }
+#side dt { color: var(--ink-2); }
+#side dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#side pre { margin: 0 0 8px; padding: 8px 10px; background: var(--page); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; }
+#side ul { list-style: none; margin: 0; padding: 0; }
+.share { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 9px; }
+.share .track { grid-column: 1 / -1; height: 6px; }
+.share .fill { height: 6px; min-width: 2px; border-radius: 0 3px 3px 0; }
+.share .val { font-variant-numeric: tabular-nums; }
+.linkish { border: 0; background: none; padding: 0; height: auto; color: var(--accent); text-align: left; }
+.linkish:hover { background: none; text-decoration: underline; }
+
+#table { flex: 1; min-width: 0; overflow: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 5px 12px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--surface); padding: 0; }
+th button { border: 0; width: 100%; text-align: left; padding: 6px 12px; height: auto; color: var(--ink-2); border-radius: 0; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+th.num button { text-align: right; }
+td.cmd { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--hover); }
+tbody tr.selected { background: var(--selected); }
+
+#tip {
+  position: fixed; z-index: 10; max-width: 380px; padding: 8px 10px; border-radius: 6px; pointer-events: none;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--axis), 0 4px 16px rgba(0,0,0,.18);
+}
+#tip b { display: block; overflow-wrap: anywhere; }
+#tip div { color: var(--ink-2); overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  body { --label-w: 132px; }
+  header, .controls { padding-left: 12px; padding-right: 12px; }
+  .stats { gap: 10px 22px; }
+  .controls input { flex: 1 1 100%; }
+  .controls .gap { display: none; }
+  main { flex-direction: column; padding: 0 12px 12px; }
+  #timeline, #table { flex: none; height: 70vh; }
+  #side { width: auto; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="what">
+    <h1 id="command" class="mono"></h1>
+    <div class="sub" id="meta"></div>
+  </div>
+  <dl class="stats" id="stats"></dl>
+</header>
+
+<div class="controls">
+  <input id="search" type="search" placeholder="Filter by command or PID" aria-label="Filter by command or PID">
+  <button id="failed" aria-pressed="false">Failed only</button>
+  <button id="critical" aria-pressed="false" title="The chain of processes that decided the total time">Critical path</button>
+  <button id="threads" aria-pressed="false">Threads</button>
+  <button id="collapse">Collapse all</button>
+  <span class="gap"></span>
+  <button id="zoom-out" aria-label="Zoom out">&minus;</button>
+  <button id="zoom-in" aria-label="Zoom in">+</button>
+  <button id="zoom-reset">Reset zoom</button>
+  <button id="as-table" aria-pressed="false">Table</button>
+  <button id="theme" aria-label="Switch between light and dark">Theme</button>
+</div>
+
+<main>
+  <section id="timeline" class="card" aria-label="Timeline">
+    <div class="legend" id="legend"></div>
+    <div class="strip">
+      <div class="head" id="overview-label"></div>
+      <div class="plot" id="overview">
+        <svg preserveAspectRatio="none" aria-hidden="true"><path class="area"/></svg>
+        <div class="shade" id="shade-l"></div><div class="shade" id="shade-r"></div>
+      </div>
+    </div>
+    <div class="strip"><div class="head">Process</div><div class="plot" id="axis"></div></div>
+    <div id="scroll" role="tree" tabindex="0" aria-label="Processes. Arrow keys move and fold, plus, minus and zero zoom.">
+      <div id="rows"></div>
+    </div>
+  </section>
+  <section id="table" class="card" aria-label="All processes" hidden></section>
+  <aside id="side" class="card" aria-label="Details"></aside>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+
+<script type="application/json" id="trace">{"format":1,"command":["make","-s","-j4"],"cwd":"/tmp/c-shell","started_at_ms":1797896421123,"duration":404329062,"procs":[
+{"pid":26709,"parent":null,"birth":"root","start":2186,"end":404328476,"exit":0,"killed_by":null,"core":false,"cpu":5760088,"rss_kb":2484,"execs":[{"t":556206,"argv":["make","-s","-j4"],"exe":"/usr/bin/make","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":8727091,"sig":"SIGCHLD","from":26710},{"t":179755690,"sig":"SIGCHLD","from":26713},{"t":190597263,"sig":"SIGCHLD","from":26712},{"t":201523052,"sig":"SIGCHLD","from":26711},{"t":206600054,"sig":"SIGCHLD","from":26715}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26710,"parent":0,"birth":"vfork","start":2239158,"end":4756827,"exit":0,"killed_by":null,"core":false,"cpu":1712568,"rss_kb":2052,"execs":[{"t":2797524,"argv":["mkdir","-p","build"],"exe":"/usr/bin/mkdir","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26711,"parent":0,"birth":"vfork","start":5252199,"end":201288315,"exit":0,"killed_by":null,"core":false,"cpu":2347736,"rss_kb":2752,"execs":[{"t":5648045,"argv":["cc","-D_POSIX_C_SOURCE=200809L","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-c","-o","build/builtins.o","src/builtins.c"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":192901414,"sig":"SIGCHLD","from":26714},{"t":200433071,"sig":"SIGCHLD","from":26724}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26712,"parent":0,"birth":"vfork","start":6017629,"end":190596487,"exit":0,"killed_by":null,"core":false,"cpu":2240985,"rss_kb":2752,"execs":[{"t":6623131,"argv":["cc","-D_POSIX_C_SOURCE=200809L","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-c","-o","build/exec.o","src/exec.c"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":180506763,"sig":"SIGCHLD","from":26716},{"t":189554231,"sig":"SIGCHLD","from":26721}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26713,"parent":0,"birth":"vfork","start":6692974,"end":179734147,"exit":0,"killed_by":null,"core":false,"cpu":2243112,"rss_kb":2752,"execs":[{"t":7308206,"argv":["cc","-D_POSIX_C_SOURCE=200809L","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-c","-o","build/expand.o","src/expand.c"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":173439984,"sig":"SIGCHLD","from":26717},{"t":178760871,"sig":"SIGCHLD","from":26719}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26714,"parent":2,"birth":"vfork","start":7292953,"end":192286517,"exit":0,"killed_by":null,"core":false,"cpu":130259543,"rss_kb":28900,"execs":[{"t":7619874,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","-quiet","-imultiarch","x86_64-linux-gnu","-D","_POSIX_C_SOURCE=200809L","-D","_DEFAULT_SOURCE","src/builtins.c","-D_FORTIFY_SOURCE=3","-quiet","-dumpdir","build/","-dumpbase","builtins.c","-dumpbase-ext",".c","-mtune=generic","-march=x86-64","-g","-O2","-Wall","-Wextra","-Wpedantic","-std=c11","-fasynchronous-unwind-tables","-fstack-protector-strong","-Wformat-security","-fstack-clash-protection","-fcf-protection","-o","/tmp/cc4TfgSn.s"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26715,"parent":0,"birth":"vfork","start":7503524,"end":206535178,"exit":0,"killed_by":null,"core":false,"cpu":3280845,"rss_kb":2752,"execs":[{"t":8899350,"argv":["cc","-D_POSIX_C_SOURCE=200809L","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-c","-o","build/jobs.o","src/jobs.c"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":199680649,"sig":"SIGCHLD","from":26718},{"t":205640402,"sig":"SIGCHLD","from":26726}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26716,"parent":3,"birth":"vfork","start":8219082,"end":179766135,"exit":0,"killed_by":null,"core":false,"cpu":115526328,"rss_kb":29492,"execs":[{"t":8586097,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","-quiet","-imultiarch","x86_64-linux-gnu","-D","_POSIX_C_SOURCE=200809L","-D","_DEFAULT_SOURCE","src/exec.c","-D_FORTIFY_SOURCE=3","-quiet","-dumpdir","build/","-dumpbase","exec.c","-dumpbase-ext",".c","-mtune=generic","-march=x86-64","-g","-O2","-Wall","-Wextra","-Wpedantic","-std=c11","-fasynchronous-unwind-tables","-fstack-protector-strong","-Wformat-security","-fstack-clash-protection","-fcf-protection","-o","/tmp/ccVGaV5o.s"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26717,"parent":4,"birth":"vfork","start":8669901,"end":171157335,"exit":0,"killed_by":null,"core":false,"cpu":103901624,"rss_kb":26740,"execs":[{"t":10627779,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","-quiet","-imultiarch","x86_64-linux-gnu","-D","_POSIX_C_SOURCE=200809L","-D","_DEFAULT_SOURCE","src/expand.c","-D_FORTIFY_SOURCE=3","-quiet","-dumpdir","build/","-dumpbase","expand.c","-dumpbase-ext",".c","-mtune=generic","-march=x86-64","-g","-O2","-Wall","-Wextra","-Wpedantic","-std=c11","-fasynchronous-unwind-tables","-fstack-protector-strong","-Wformat-security","-fstack-clash-protection","-fcf-protection","-o","/tmp/ccDPkwsf.s"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26718,"parent":6,"birth":"vfork","start":11529453,"end":198230806,"exit":0,"killed_by":null,"core":false,"cpu":164860700,"rss_kb":29128,"execs":[{"t":11937177,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","-quiet","-imultiarch","x86_64-linux-gnu","-D","_POSIX_C_SOURCE=200809L","-D","_DEFAULT_SOURCE","src/jobs.c","-D_FORTIFY_SOURCE=3","-quiet","-dumpdir","build/","-dumpbase","jobs.c","-dumpbase-ext",".c","-mtune=generic","-march=x86-64","-g","-O2","-Wall","-Wextra","-Wpedantic","-std=c11","-fasynchronous-unwind-tables","-fstack-protector-strong","-Wformat-security","-fstack-clash-protection","-fcf-protection","-o","/tmp/ccFGVUXP.s"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26719,"parent":4,"birth":"vfork","start":173752588,"end":178757845,"exit":0,"killed_by":null,"core":false,"cpu":4339847,"rss_kb":4552,"execs":[{"t":174104386,"argv":["as","--gdwarf-5","--64","-o","build/expand.o","/tmp/ccDPkwsf.s"],"exe":"/usr/bin/x86_64-linux-gnu-as","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26720,"parent":0,"birth":"vfork","start":180438598,"end":281683480,"exit":0,"killed_by":null,"core":false,"cpu":2273454,"rss_kb":2756,"execs":[{"t":180713108,"argv":["cc","-D_POSIX_C_SOURCE=200809L","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-c","-o","build/lexer.o","src/lexer.c"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":271397434,"sig":"SIGCHLD","from":26722},{"t":279876842,"sig":"SIGCHLD","from":26732}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26721,"parent":3,"birth":"vfork","start":180691732,"end":189552783,"exit":0,"killed_by":null,"core":false,"cpu":7979659,"rss_kb":4924,"execs":[{"t":181170802,"argv":["as","--gdwarf-5","--64","-o","build/exec.o","/tmp/ccVGaV5o.s"],"exe":"/usr/bin/x86_64-linux-gnu-as","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26722,"parent":11,"birth":"vfork","start":182215794,"end":271272308,"exit":0,"killed_by":null,"core":false,"cpu":85361056,"rss_kb":27812,"execs":[{"t":182553865,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","-quiet","-imultiarch","x86_64-linux-gnu","-D","_POSIX_C_SOURCE=200809L","-D","_DEFAULT_SOURCE","src/lexer.c","-D_FORTIFY_SOURCE=3","-quiet","-dumpdir","build/","-dumpbase","lexer.c","-dumpbase-ext",".c","-mtune=generic","-march=x86-64","-g","-O2","-Wall","-Wextra","-Wpedantic","-std=c11","-fasynchronous-unwind-tables","-fstack-protector-strong","-Wformat-security","-fstack-clash-protection","-fcf-protection","-o","/tmp/cchRNMmq.s"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26723,"parent":0,"birth":"vfork","start":190813856,"end":288221034,"exit":0,"killed_by":null,"core":false,"cpu":3020078,"rss_kb":2756,"execs":[{"t":190972567,"argv":["cc","-D_POSIX_C_SOURCE=200809L","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-c","-o","build/main.o","src/main.c"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":280145798,"sig":"SIGCHLD","from":26725},{"t":287343728,"sig":"SIGCHLD","from":26733}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26724,"parent":2,"birth":"vfork","start":193055527,"end":200422999,"exit":0,"killed_by":null,"core":false,"cpu":6205505,"rss_kb":5040,"execs":[{"t":193270642,"argv":["as","--gdwarf-5","--64","-o","build/builtins.o","/tmp/cc4TfgSn.s"],"exe":"/usr/bin/x86_64-linux-gnu-as","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26725,"parent":14,"birth":"vfork","start":193407582,"end":279875540,"exit":0,"killed_by":null,"core":false,"cpu":82856168,"rss_kb":28408,"execs":[{"t":193657766,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","-quiet","-imultiarch","x86_64-linux-gnu","-D","_POSIX_C_SOURCE=200809L","-D","_DEFAULT_SOURCE","src/main.c","-D_FORTIFY_SOURCE=3","-quiet","-dumpdir","build/","-dumpbase","main.c","-dumpbase-ext",".c","-mtune=generic","-march=x86-64","-g","-O2","-Wall","-Wextra","-Wpedantic","-std=c11","-fasynchronous-unwind-tables","-fstack-protector-strong","-Wformat-security","-fstack-clash-protection","-fcf-protection","-o","/tmp/ccCzvoZS.s"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26726,"parent":6,"birth":"vfork","start":200131723,"end":205576751,"exit":0,"killed_by":null,"core":false,"cpu":4669621,"rss_kb":5000,"execs":[{"t":201004620,"argv":["as","--gdwarf-5","--64","-o","build/jobs.o","/tmp/ccFGVUXP.s"],"exe":"/usr/bin/x86_64-linux-gnu-as","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26727,"parent":0,"birth":"vfork","start":202937865,"end":374938069,"exit":0,"killed_by":null,"core":false,"cpu":2710609,"rss_kb":2752,"execs":[{"t":203169141,"argv":["cc","-D_POSIX_C_SOURCE=200809L","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-c","-o","build/parser.o","src/parser.c"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":365247632,"sig":"SIGCHLD","from":26728},{"t":373130610,"sig":"SIGCHLD","from":26734}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26728,"parent":18,"birth":"vfork","start":205107276,"end":365131097,"exit":0,"killed_by":null,"core":false,"cpu":156649230,"rss_kb":30112,"execs":[{"t":205287222,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","-quiet","-imultiarch","x86_64-linux-gnu","-D","_POSIX_C_SOURCE=200809L","-D","_DEFAULT_SOURCE","src/parser.c","-D_FORTIFY_SOURCE=3","-quiet","-dumpdir","build/","-dumpbase","parser.c","-dumpbase-ext",".c","-mtune=generic","-march=x86-64","-g","-O2","-Wall","-Wextra","-Wpedantic","-std=c11","-fasynchronous-unwind-tables","-fstack-protector-strong","-Wformat-security","-fstack-clash-protection","-fcf-protection","-o","/tmp/ccx0dow3.s"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26729,"parent":0,"birth":"vfork","start":207410280,"end":246648996,"exit":0,"killed_by":null,"core":false,"cpu":3198450,"rss_kb":2756,"execs":[{"t":207619844,"argv":["cc","-D_POSIX_C_SOURCE=200809L","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-c","-o","build/util.o","src/util.c"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":242151043,"sig":"SIGCHLD","from":26730},{"t":245509168,"sig":"SIGCHLD","from":26731}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26730,"parent":20,"birth":"vfork","start":209562976,"end":242148256,"exit":0,"killed_by":null,"core":false,"cpu":31699193,"rss_kb":24196,"execs":[{"t":209737617,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","-quiet","-imultiarch","x86_64-linux-gnu","-D","_POSIX_C_SOURCE=200809L","-D","_DEFAULT_SOURCE","src/util.c","-D_FORTIFY_SOURCE=3","-quiet","-dumpdir","build/","-dumpbase","util.c","-dumpbase-ext",".c","-mtune=generic","-march=x86-64","-g","-O2","-Wall","-Wextra","-Wpedantic","-std=c11","-fasynchronous-unwind-tables","-fstack-protector-strong","-Wformat-security","-fstack-clash-protection","-fcf-protection","-o","/tmp/ccZ9wNuk.s"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/cc1","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26731,"parent":20,"birth":"vfork","start":242288319,"end":245507564,"exit":0,"killed_by":null,"core":false,"cpu":2568217,"rss_kb":4336,"execs":[{"t":242582273,"argv":["as","--gdwarf-5","--64","-o","build/util.o","/tmp/ccZ9wNuk.s"],"exe":"/usr/bin/x86_64-linux-gnu-as","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26732,"parent":11,"birth":"vfork","start":271643808,"end":278276626,"exit":0,"killed_by":null,"core":false,"cpu":4558055,"rss_kb":4676,"execs":[{"t":272229612,"argv":["as","--gdwarf-5","--64","-o","build/lexer.o","/tmp/cchRNMmq.s"],"exe":"/usr/bin/x86_64-linux-gnu-as","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26733,"parent":14,"birth":"vfork","start":280443150,"end":287119042,"exit":0,"killed_by":null,"core":false,"cpu":6203062,"rss_kb":4760,"execs":[{"t":280883947,"argv":["as","--gdwarf-5","--64","-o","build/main.o","/tmp/ccCzvoZS.s"],"exe":"/usr/bin/x86_64-linux-gnu-as","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26734,"parent":18,"birth":"vfork","start":365539567,"end":372934076,"exit":0,"killed_by":null,"core":false,"cpu":6579044,"rss_kb":5324,"execs":[{"t":366130884,"argv":["as","--gdwarf-5","--64","-o","build/parser.o","/tmp/ccx0dow3.s"],"exe":"/usr/bin/x86_64-linux-gnu-as","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26735,"parent":0,"birth":"vfork","start":375476779,"end":402204480,"exit":0,"killed_by":null,"core":false,"cpu":2586657,"rss_kb":2784,"execs":[{"t":375896574,"argv":["cc","-std=c11","-Wall","-Wextra","-Wpedantic","-O2","-g","-o","cshell","build/builtins.o","build/exec.o","build/expand.o","build/jobs.o","build/lexer.o","build/main.o","build/parser.o","build/util.o"],"exe":"/usr/bin/x86_64-linux-gnu-gcc-13","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":401612690,"sig":"SIGCHLD","from":26736}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26736,"parent":26,"birth":"vfork","start":377972758,"end":401426554,"exit":0,"killed_by":null,"core":false,"cpu":1754201,"rss_kb":2036,"execs":[{"t":378340393,"argv":["/usr/libexec/gcc/x86_64-linux-gnu/13/collect2","-plugin","/usr/libexec/gcc/x86_64-linux-gnu/13/liblto_plugin.so","-plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/13/lto-wrapper","-plugin-opt=-fresolution=/tmp/ccNzox2a.res","-plugin-opt=-pass-through=-lgcc","-plugin-opt=-pass-through=-lgcc_s","-plugin-opt=-pass-through=-lc","-plugin-opt=-pass-through=-lgcc","-plugin-opt=-pass-through=-lgcc_s","--build-id","--eh-frame-hdr","-m","elf_x86_64","--hash-style=gnu","--as-needed","-dynamic-linker","/lib64/ld-linux-x86-64.so.2","-pie","-z","now","-z","relro","-o","cshell","/usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o","/usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/crti.o","/usr/lib/gcc/x86_64-linux-gnu/13/crtbeginS.o","-L/usr/lib/gcc/x86_64-linux-gnu/13","-L/usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu","-L/usr/lib/gcc/x86_64-linux-gnu/13/../../../../lib","-L/lib/x86_64-linux-gnu","-L/lib/../lib","-L/usr/lib/x86_64-linux-gnu","-L/usr/lib/../lib","-L/usr/lib/gcc/x86_64-linux-gnu/13/../../..","build/builtins.o","build/exec.o","build/expand.o","build/jobs.o","build/lexer.o","build/main.o","build/parser.o","build/util.o","-lgcc","--push-state","--as-needed","-lgcc_s","--pop-state","-lc","-lgcc","--push-state","--as-needed","-lgcc_s","--pop-state","/usr/lib/gcc/x86_64-linux-gnu/13/crtendS.o","/usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/crtn.o"],"exe":"/usr/libexec/gcc/x86_64-linux-gnu/13/collect2","cwd":"/tmp/c-shell","truncated":false}],"signals":[{"t":400744227,"sig":"SIGCHLD","from":26737}],"signals_dropped":0,"pauses":[],"threads":[]},
+{"pid":26737,"parent":27,"birth":"vfork","start":379629297,"end":400556005,"exit":0,"killed_by":null,"core":false,"cpu":20011737,"rss_kb":10080,"execs":[{"t":379977093,"argv":["/usr/bin/ld","-plugin","/usr/libexec/gcc/x86_64-linux-gnu/13/liblto_plugin.so","-plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/13/lto-wrapper","-plugin-opt=-fresolution=/tmp/ccNzox2a.res","-plugin-opt=-pass-through=-lgcc","-plugin-opt=-pass-through=-lgcc_s","-plugin-opt=-pass-through=-lc","-plugin-opt=-pass-through=-lgcc","-plugin-opt=-pass-through=-lgcc_s","--build-id","--eh-frame-hdr","-m","elf_x86_64","--hash-style=gnu","--as-needed","-dynamic-linker","/lib64/ld-linux-x86-64.so.2","-pie","-z","now","-z","relro","-o","cshell","/usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o","/usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/crti.o","/usr/lib/gcc/x86_64-linux-gnu/13/crtbeginS.o","-L/usr/lib/gcc/x86_64-linux-gnu/13","-L/usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu","-L/usr/lib/gcc/x86_64-linux-gnu/13/../../../../lib","-L/lib/x86_64-linux-gnu","-L/lib/../lib","-L/usr/lib/x86_64-linux-gnu","-L/usr/lib/../lib","-L/usr/lib/gcc/x86_64-linux-gnu/13/../../..","build/builtins.o","build/exec.o","build/expand.o","build/jobs.o","build/lexer.o","build/main.o","build/parser.o","build/util.o","-lgcc","--push-state","--as-needed","-lgcc_s","--pop-state","-lc","-lgcc","--push-state","--as-needed","-lgcc_s","--pop-state","/usr/lib/gcc/x86_64-linux-gnu/13/crtendS.o","/usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/crtn.o"],"exe":"/usr/bin/x86_64-linux-gnu-ld.bfd","cwd":"/tmp/c-shell","truncated":false}],"signals":[],"signals_dropped":0,"pauses":[],"threads":[]}
+]}
+</script>
+<script>
+"use strict";
+
+/* ---------- model ------------------------------------------------------ */
+
+const trace = JSON.parse(document.getElementById("trace").textContent);
+const DURATION = Math.max(trace.duration, 1);
+const PROGRAM_COLORS = 6;
+const ROW = 24;
+
+const procs = trace.procs.map((p, id) => ({
+  ...p, id, children: [], depth: 0,
+  stop: p.end === null ? DURATION : p.end,
+  failed: p.killed_by !== null || (p.exit !== null && p.exit !== 0),
+}));
+
+const basename = path => path.slice(path.lastIndexOf("/") + 1) || path;
+
+function programOf(exec) {
+  const name = exec.argv.length ? exec.argv[0].replace(/^-/, "") : exec.exe;
+  return basename(name || "?");
+}
+
+/* The program p was running at time t. A fork is a copy of its parent. */
+function execAt(p, t) {
+  for (;;) {
+    for (let i = p.execs.length - 1; i >= 0; i--)
+      if (p.execs[i].t <= t) return p.execs[i];
+    if (p.parent === null) return p.execs[0] || null;
+    t = p.start;
+    p = procs[p.parent];
+  }
+}
+
+for (const p of procs) if (p.parent !== null) procs[p.parent].children.push(p);
+/* Usually a parent precedes its child, but not when the child was seen first. */
+for (const stack = [procs[0]]; stack.length;) {
+  const p = stack.pop();
+  for (const c of p.children) { c.depth = p.depth + 1; stack.push(c); }
+}
+
+/* Stretches of p's life, one per program it ran. */
+for (const p of procs) {
+  const first = p.execs.length ? p.execs[0].t : p.stop;
+  p.segments = [];
+  const inherited = execAt(p, p.start);
+  if (first > p.start)
+    p.segments.push({ from: p.start, to: first, fork: true, program: inherited ? programOf(inherited) : "?" });
+  p.execs.forEach((e, i) => p.segments.push({
+    from: e.t, to: i + 1 < p.execs.length ? p.execs[i + 1].t : p.stop, fork: false, program: programOf(e),
+  }));
+  const last = execAt(p, p.stop);
+  p.argv = last ? last.argv : [];
+  p.program = last ? programOf(last) : "?";
+  p.haystack = (p.pid + " " + p.execs.map(e => e.argv.join(" ")).join(" ") + " " + p.program).toLowerCase();
+}
+
+/* Colours belong to programs, in order of total time, and never change. */
+const programTime = new Map();
+for (const p of procs) for (const s of p.segments)
+  programTime.set(s.program, (programTime.get(s.program) || 0) + s.to - s.from);
+const topPrograms = [...programTime].sort((a, b) => b[1] - a[1]).slice(0, PROGRAM_COLORS).map(e => e[0]);
+const colorOf = program => {
+  const i = topPrograms.indexOf(program);
+  return i < 0 ? "var(--other)" : `var(--p${i + 1})`;
+};
+
+/*
+ * The critical path: walk back from the end of the command. Whatever child
+ * finished last is what its parent was presumably waiting for, so continue
+ * inside that child, then from the moment the child was started. The result
+ * is a list of {proc, from, to} that covers the run without gaps.
+ */
+function criticalPath(root) {
+  const path = [];
+  const enter = (proc, until) => ({
+    proc, until, kids: proc.children.filter(c => c.stop <= until).sort((a, b) => b.stop - a.stop), next: 0,
+  });
+  const stack = [enter(root, root.stop)];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    while (top.next < top.kids.length && top.kids[top.next].stop > top.until) top.next++;
+    const kid = top.kids[top.next++];
+    if (kid) {
+      if (top.until > kid.stop) path.push({ proc: top.proc, from: kid.stop, to: top.until });
+      top.until = kid.start;
+      stack.push(enter(kid, kid.stop));
+    } else {
+      if (top.until > top.proc.start) path.push({ proc: top.proc, from: top.proc.start, to: top.until });
+      stack.pop();
+    }
+  }
+  return path.reverse();
+}
+
+const critical = criticalPath(procs[0]);
+const criticalOf = new Map();
+for (const s of critical) {
+  if (!criticalOf.has(s.proc)) criticalOf.set(s.proc, []);
+  criticalOf.get(s.proc).push(s);
+}
+
+/* How many processes exist at each moment: [[time, count], ...]. */
+function concurrency() {
+  const events = [];
+  for (const p of procs) events.push([p.start, 1], [p.stop, -1]);
+  events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const steps = [];
+  let n = 0;
+  for (const [t, d] of events) { n += d; steps.push([t, n]); }
+  return steps;
+}
+const alive = concurrency();
+const peak = alive.reduce((m, s) => Math.max(m, s[1]), 0);
+
+/* ---------- formatting -------------------------------------------------- */
+
+function duration(ns) {
+  if (ns >= 60e9) return `${Math.floor(ns / 60e9)}m ${(ns % 60e9 / 1e9).toFixed(1)}s`;
+  if (ns >= 1e9) return (ns / 1e9).toFixed(2) + " s";
+  if (ns >= 1e6) return (ns / 1e6).toFixed(1) + " ms";
+  return Math.round(ns / 1e3) + " µs";
+}
+function memory(kb) {
+  return kb >= 1048576 ? (kb / 1048576).toFixed(2) + " GiB" : kb >= 1024 ? (kb / 1024).toFixed(1) + " MiB" : kb + " KiB";
+}
+function outcome(p) {
+  if (p.end === null) return "still running";
+  if (p.killed_by) return "killed by " + p.killed_by + (p.core ? " (core dumped)" : "");
+  return "exit " + p.exit;
+}
+const shellQuote = a => /^[\w@%+=:,./-]+$/.test(a) ? a : "'" + a.replace(/'/g, "'\\''") + "'";
+const commandLine = argv => argv.map(shellQuote).join(" ");
+
+/* Command lines are untrusted: text only ever goes in through textContent. */
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") node.className = v;
+    else if (k === "style") Object.assign(node.style, v);
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  node.append(...children.filter(c => c !== null && c !== undefined));
+  return node;
+}
+const $ = id => document.getElementById(id);
+
+/* ---------- state ------------------------------------------------------- */
+
+const view = { from: 0, to: DURATION };
+const state = { selected: null, collapsed: new Set(), query: "", failed: false, critical: false, threads: false, table: false, sort: "start", desc: false };
+let rows = [];
+
+function buildRows() {
+  const filtering = state.query !== "" || state.failed;
+  let keep = null, match = null;
+  if (filtering) {
+    keep = new Set();
+    match = new Set();
+    for (const p of procs) {
+      if (state.failed && !p.failed) continue;
+      if (state.query && !p.haystack.includes(state.query)) continue;
+      match.add(p);
+      for (let a = p; a && !keep.has(a); a = a.parent === null ? null : procs[a.parent]) keep.add(a);
+    }
+  }
+  rows = [];
+  for (const stack = [procs[0]]; stack.length;) {
+    const p = stack.pop();
+    if (keep && !keep.has(p)) continue;
+    p.row = rows.length;
+    rows.push({ proc: p, context: match !== null && !match.has(p) });
+    if (state.threads) for (const thread of p.threads) rows.push({ proc: p, thread });
+    if (filtering || !state.collapsed.has(p))
+      for (let i = p.children.length - 1; i >= 0; i--) stack.push(p.children[i]);
+  }
+}
+
+/* ---------- timeline ---------------------------------------------------- */
+
+const scroll = $("scroll"), rowsEl = $("rows"), axis = $("axis"), overview = $("overview");
+const labelWidth = () => axis.getBoundingClientRect().left - $("timeline").getBoundingClientRect().left;
+const plotWidth = () => Math.max(rowsEl.clientWidth - labelWidth(), 1);
+const xOf = t => (t - view.from) / (view.to - view.from) * plotWidth();
+const tOf = x => view.from + x / plotWidth() * (view.to - view.from);
+
+function ticks() {
+  const target = (view.to - view.from) / Math.max(plotWidth() / 90, 1);
+  const base = 10 ** Math.floor(Math.log10(target));
+  const step = [1, 2, 5, 10].map(m => m * base).find(s => s >= target);
+  const out = [];
+  for (let t = Math.ceil(view.from / step) * step; t <= view.to; t += step) out.push(t);
+  return { out, step };
+}
+function tickLabel(t, step) {
+  const [unit, name] = view.to >= 1e9 ? [1e9, " s"] : view.to >= 1e6 ? [1e6, " ms"] : [1e3, " µs"];
+  const digits = Math.max(0, Math.ceil(-Math.log10(step / unit) - 1e-9));
+  return (t / unit).toFixed(digits) + name;
+}
+
+function bar(cls, from, to, color) {
+  const width = plotWidth();
+  const a = xOf(from), b = Math.max(xOf(to), a + 2);
+  if (b < 0 || a > width) return null;
+  const left = Math.max(a, -4), right = Math.min(b, width + 4);
+  return el("div", { class: "bar " + cls, style: { left: left + "px", width: right - left + "px", background: color } });
+}
+
+function procPlot(p) {
+  const plot = el("div", { class: "plot" });
+  if (state.critical) plot.classList.add("dim");
+  p.segments.forEach((s, i) => plot.append(bar(
+    (s.fork ? "fork" : "") + (i === 0 ? " first" : "") + (i === p.segments.length - 1 ? " last" : ""),
+    s.from, s.to, colorOf(s.program)) || ""));
+  if (state.critical) for (const c of criticalOf.get(p) || [])
+    for (const s of p.segments) {
+      const from = Math.max(c.from, s.from), to = Math.min(c.to, s.to);
+      if (to > from) plot.append(bar("crit", from, to, colorOf(s.program)) || "");
+    }
+  for (const s of p.pauses) {
+    const b = bar("", s.from, s.to === null ? p.stop : s.to, "");
+    if (b) { b.className = "pause"; plot.append(b); }
+  }
+  for (const s of p.signals) {
+    if (s.sig === "SIGCHLD" || s.t < view.from || s.t > view.to) continue;
+    const mark = el("div", { class: "sig", style: { left: xOf(s.t) + "px" } });
+    mark.signal = s;
+    plot.append(mark);
+  }
+  const end = Math.max(xOf(p.stop), xOf(p.start) + 2), width = plotWidth();
+  if (end >= 0 && end < width) {
+    const after = el("div", { class: "after" });
+    if (p.failed) after.append(el("span", { class: "bad" }, "✕ "), el("b", {}, p.killed_by || "exit " + p.exit), "  ");
+    if (p.end === null) after.append("still running  ");
+    after.append(duration(p.stop - p.start));
+    /* Near the right edge the label goes before the bar, if it fits there. */
+    const room = p.failed ? 130 : p.end === null ? 140 : 60;
+    if (end + room < width) after.style.left = end + "px";
+    else if (xOf(p.start) > room) { after.style.right = width - xOf(p.start) + 6 + "px"; }
+    else after.hidden = true;
+    plot.append(after);
+  }
+  return plot;
+}
+
+function renderRow(i) {
+  const { proc: p, thread, context } = rows[i];
+  const indent = 6 + Math.min(p.depth + (thread ? 1 : 0), 14) * 12;
+  if (thread) {
+    const plot = el("div", { class: "plot" },
+      bar("thread", thread.start, thread.end === null ? p.stop : thread.end, colorOf(p.program)));
+    return el("div", { class: "row", "data-i": i, style: { top: i * ROW + "px" } },
+      el("div", { class: "label", style: { paddingLeft: indent + 22 + "px" } },
+        el("span", { class: "text args" }, `thread ${thread.name || ""} ${thread.tid}`)), plot);
+  }
+  const folded = state.collapsed.has(p);
+  const toggle = el("button", { class: "toggle", tabindex: -1, "aria-hidden": "true" }, p.children.length ? (folded ? "▶" : "▼") : "");
+  const args = p.execs.length ? p.argv.slice(1).join(" ") : "";
+  const row = el("div", {
+    class: "row" + (p === state.selected ? " selected" : "") + (context ? " context" : ""),
+    id: "row-" + p.id, role: "treeitem", "data-i": i, "aria-level": p.depth + 1,
+    "aria-selected": p === state.selected, style: { top: i * ROW + "px" },
+    "aria-label": `${p.program} ${args.slice(0, 80)}, ${duration(p.stop - p.start)}, ${outcome(p)}`,
+  },
+  el("div", { class: "label", style: { paddingLeft: indent + "px" } }, toggle,
+    el("span", { class: "text" }, p.program, el("span", { class: "args" },
+      p.execs.length ? " " + args.slice(0, 200) : " (fork)"))),
+  procPlot(p));
+  if (p.children.length) row.setAttribute("aria-expanded", !folded);
+  return row;
+}
+
+function renderRows() {
+  const first = Math.max(0, Math.floor(scroll.scrollTop / ROW) - 4);
+  const last = Math.min(rows.length, Math.ceil((scroll.scrollTop + scroll.clientHeight) / ROW) + 4);
+  const height = Math.max(rows.length * ROW, scroll.clientHeight);
+  const left = labelWidth(), width = plotWidth();
+  rowsEl.style.height = height + "px";
+
+  const nodes = [];
+  for (const t of ticks().out)
+    nodes.push(el("div", { class: "gridline", style: { left: left + xOf(t) + "px", height: height + "px" } }));
+
+  /* A line from the parent's bar down to where each child starts. */
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.id = "links";
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", (last - first) * ROW);
+  svg.style.left = left + "px";
+  svg.style.top = first * ROW + "px";
+  let d = "";
+  /* Children of a visible row may be below the screen, hence all rows. */
+  for (let i = first + 1; i < rows.length; i++) {
+    const p = rows[i].proc;
+    if (rows[i].thread || p.parent === null) continue;
+    const top = procs[p.parent].row, x = xOf(p.start);
+    if (top >= last || x < 0 || x > width) continue;
+    const y1 = Math.max((top - first) * ROW + 18, 0), y2 = Math.min((i - first) * ROW + 6, (last - first) * ROW);
+    if (y2 > y1) d += `M${x.toFixed(1)} ${y1}V${y2}`;
+  }
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  nodes.push(svg);
+
+  for (let i = first; i < last; i++) nodes.push(renderRow(i));
+  if (!rows.length) nodes.push(el("div", { class: "empty" }, "No process matches the filter."));
+  rowsEl.replaceChildren(...nodes, cursor, selection);
+  if (state.selected && rows[state.selected.row] && rows[state.selected.row].proc === state.selected &&
+      state.selected.row >= first && state.selected.row < last)
+    scroll.setAttribute("aria-activedescendant", "row-" + state.selected.id);
+  else scroll.removeAttribute("aria-activedescendant");
+}
+
+function renderAxis() {
+  const { out, step } = ticks();
+  axis.replaceChildren(...out.filter(t => xOf(t) < plotWidth() - 40).map(t =>
+    el("span", { style: { left: xOf(t) + "px" } }, tickLabel(t, step))));
+  $("shade-l").style.cssText = `left:0;width:${view.from / DURATION * 100}%`;
+  $("shade-r").style.cssText = `right:0;width:${(1 - view.to / DURATION) * 100}%`;
+}
+
+function renderOverview() {
+  const svg = overview.querySelector("svg");
+  const width = Math.max(overview.clientWidth, 1), height = 52;
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  /* Highest count per pixel column: short spikes must stay visible. */
+  const columns = new Array(Math.ceil(width) + 1).fill(0);
+  let x = 0, n = 0;
+  for (const [t, count] of alive) {
+    const to = Math.min(columns.length - 1, Math.floor(t / DURATION * width));
+    for (; x < to; x++) columns[x] = Math.max(columns[x], n);
+    columns[to] = Math.max(columns[to], n, count);
+    n = count;
+  }
+  let d = `M0 ${height}`;
+  columns.forEach((c, i) => { d += `L${i} ${(height - c / peak * (height - 8)).toFixed(1)}`; });
+  svg.querySelector("path").setAttribute("d", d + `L${columns.length} ${height}Z`);
+}
+
+let queued = false;
+function redraw() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    if (state.table) renderTable();
+    else { renderAxis(); renderRows(); }
+  });
+}
+
+function setView(from, to) {
+  const span = Math.min(Math.max(to - from, 1000), DURATION);
+  from = Math.min(Math.max(from, 0), DURATION - span);
+  view.from = from;
+  view.to = from + span;
+  redraw();
+}
+function zoom(factor, center = (view.from + view.to) / 2) {
+  setView(center - (center - view.from) * factor, center + (view.to - center) * factor);
+}
+
+/* ---------- details ----------------------------------------------------- */
+
+function facts(list) {
+  return el("dl", {}, ...list.filter(f => f[1] !== null && f[1] !== undefined && f[1] !== "")
+    .flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+}
+
+function copyButton(text) {
+  const button = el("button", {}, "Copy command");
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = el("textarea", { style: { position: "fixed", opacity: 0 } });
+      area.value = text;
+      document.body.append(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = "Copy command"; }, 1200);
+  });
+  return button;
+}
+
+const procLink = p => el("button", { class: "linkish", onclick: () => select(p, true) }, `${p.program} [${p.pid}]`);
+
+function processDetails(p) {
+  const nodes = [
+    el("h2", {}, p.program, p.failed ? el("span", { class: "bad" }, " ✕") : null),
+    el("div", { class: "sub" }, outcome(p)),
+    facts([
+      ["PID", String(p.pid)],
+      ["Parent", p.parent === null ? null : procLink(procs[p.parent])],
+      ["Created by", p.birth === "root" ? "proctape" : p.birth + "()"],
+      ["Started at", duration(p.start)],
+      ["Lasted", duration(p.stop - p.start)],
+      ["CPU time", p.cpu === null ? null : duration(p.cpu)],
+      ["Peak memory", p.rss_kb === null ? null : memory(p.rss_kb)],
+      ["Threads", String(p.threads.length + 1)],
+      ["Children", String(p.children.length)],
+    ]),
+  ];
+  if (!p.execs.length) nodes.push(el("h3", {}, "Program"), el("p", {}, "Never called exec: it ran as a copy of its parent."));
+  p.execs.forEach((e, i) => nodes.push(
+    el("h3", {}, p.execs.length > 1 ? `Exec ${i + 1} at ${duration(e.t)}` : "Command"),
+    el("pre", { class: "mono" }, commandLine(e.argv) + (e.truncated ? " …" : "")),
+    e.truncated ? el("p", {}, "The command line was too long and is cut.") : copyButton(commandLine(e.argv)),
+    facts([["Binary", e.exe], ["Directory", e.cwd]])));
+  if (p.signals.length) {
+    const groups = [];
+    for (const s of p.signals) {
+      const g = groups[groups.length - 1];
+      if (g && g.sig === s.sig && g.from === s.from) g.n++;
+      else groups.push({ ...s, n: 1 });
+    }
+    nodes.push(el("h3", {}, "Signals received"), el("ul", {}, ...groups.slice(0, 100).map(g =>
+      el("li", {}, `${duration(g.t)}  ${g.sig}${g.n > 1 ? " × " + g.n : ""}${g.from ? " from " + g.from : ""}`))));
+    const hidden = p.signals_dropped + Math.max(0, groups.length - 100);
+    if (hidden) nodes.push(el("p", {}, `and ${hidden} more`));
+  }
+  return nodes;
+}
+
+function criticalDetails() {
+  const byProgram = new Map(), total = critical.reduce((s, c) => s + c.to - c.from, 0) || 1;
+  for (const c of critical) for (const s of c.proc.segments) {
+    const time = Math.min(c.to, s.to) - Math.max(c.from, s.from);
+    if (time > 0) byProgram.set(s.program, (byProgram.get(s.program) || 0) + time);
+  }
+  const list = [...byProgram].sort((a, b) => b[1] - a[1]);
+  const max = list.length ? list[0][1] : 1;
+  const byProc = [...criticalOf].map(([p, parts]) => [p, parts.reduce((s, c) => s + c.to - c.from, 0)])
+    .sort((a, b) => b[1] - a[1]).slice(0, 8);
+  return [
+    el("h2", {}, "Critical path"),
+    el("p", {}, "The chain of processes that decided how long the command took. Speeding up something outside it rarely makes the whole run shorter."),
+    el("h3", {}, "Time on the path by program"),
+    ...list.slice(0, 8).map(([name, time]) => el("div", { class: "share" },
+      el("span", {}, name),
+      el("span", { class: "val" }, el("b", {}, duration(time)), ` ${Math.round(time / total * 100)}%`),
+      el("div", { class: "track" }, el("div", { class: "fill", style: { width: time / max * 100 + "%", background: colorOf(name) } })))),
+    el("h3", {}, "Longest steps"),
+    el("ul", {}, ...byProc.map(([p, time]) => el("li", { class: "share" }, procLink(p), el("span", { class: "val" }, duration(time))))),
+    el("p", {}, "Estimated from process lifetimes: a parent is assumed to wait for the child that finished last."),
+  ];
+}
+
+function renderSide() {
+  $("side").replaceChildren(...(state.selected ? processDetails(state.selected) : criticalDetails()));
+}
+
+function select(p, reveal) {
+  state.selected = p;
+  if (p && reveal) {
+    for (let a = p; a.parent !== null;) { a = procs[a.parent]; state.collapsed.delete(a); }
+    buildRows();
+    if (rows[p.row] === undefined || rows[p.row].proc !== p) {
+      state.query = ""; $("search").value = "";
+      state.failed = false; $("failed").setAttribute("aria-pressed", false);
+      buildRows();
+    }
+    rowsEl.style.height = rows.length * ROW + "px";
+    const top = p.row * ROW;
+    if (top < scroll.scrollTop || top + ROW > scroll.scrollTop + scroll.clientHeight)
+      scroll.scrollTop = top - scroll.clientHeight / 2;
+    if (p.stop < view.from || p.start > view.to) {
+      const span = view.to - view.from, middle = (p.start + p.stop) / 2;
+      setView(middle - span / 2, middle + span / 2);
+    }
+  }
+  renderSide();
+  redraw();
+}
+
+/* ---------- table ------------------------------------------------------- */
+
+const COLUMNS = [
+  ["pid", "PID", p => p.pid, p => String(p.pid), true],
+  ["command", "Command", p => p.haystack, p => p.execs.length ? commandLine(p.argv) : p.program + " (fork)", false],
+  ["result", "Result", p => outcome(p), p => (p.failed ? "✕ " : "") + outcome(p), false],
+  ["start", "Started at", p => p.start, p => duration(p.start), true],
+  ["time", "Lasted", p => p.stop - p.start, p => duration(p.stop - p.start), true],
+  ["cpu", "CPU time", p => p.cpu, p => p.cpu === null ? "" : duration(p.cpu), true],
+  ["rss", "Peak memory", p => p.rss_kb, p => p.rss_kb === null ? "" : memory(p.rss_kb), true],
+];
+const TABLE_LIMIT = 2000;
+
+function renderTable() {
+  const get = COLUMNS.find(c => c[0] === state.sort)[2];
+  const list = rows.filter(r => !r.thread && !r.context).map(r => r.proc)
+    .sort((a, b) => (get(a) < get(b) ? -1 : get(a) > get(b) ? 1 : a.id - b.id) * (state.desc ? -1 : 1));
+  const head = el("tr", {}, ...COLUMNS.map(([key, title, , , num]) => el("th", {
+    class: num ? "num" : "", "aria-sort": state.sort !== key ? "none" : state.desc ? "descending" : "ascending",
+  }, el("button", { onclick: () => {
+    state.desc = state.sort === key ? !state.desc : num && key !== "start" && key !== "pid";
+    state.sort = key;
+    renderTable();
+  } }, title + (state.sort === key ? (state.desc ? " ↓" : " ↑") : "")))));
+  const body = list.slice(0, TABLE_LIMIT).map(p => el("tr", {
+    class: p === state.selected ? "selected" : "", onclick: () => select(p, false),
+  }, ...COLUMNS.map(([key, , , text, num]) => el("td", { class: num ? "num" : key === "command" ? "cmd mono" : "" }, text(p).slice(0, 300)))));
+  $("table").replaceChildren(el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
+  if (list.length > TABLE_LIMIT)
+    $("table").append(el("div", { class: "empty" }, `First ${TABLE_LIMIT} of ${list.length} processes. Use the filter to narrow the list.`));
+}
+
+/* ---------- pointer and keyboard ---------------------------------------- */
+
+const tip = $("tip");
+const cursor = el("div", { id: "cursor", hidden: "" });
+const selection = el("div", { id: "select", hidden: "" });
+
+function showTip(event, title, ...lines) {
+  tip.replaceChildren(el("b", {}, title), ...lines.map(l => el("div", {}, l)));
+  tip.hidden = false;
+  const box = tip.getBoundingClientRect();
+  tip.style.left = Math.min(event.clientX + 14, innerWidth - box.width - 8) + "px";
+  tip.style.top = (event.clientY + 18 + box.height > innerHeight ? event.clientY - box.height - 10 : event.clientY + 18) + "px";
+}
+
+const plotX = event => event.clientX - axis.getBoundingClientRect().left;
+let drag = null, dragged = false;
+
+rowsEl.addEventListener("pointermove", event => {
+  const x = plotX(event);
+  if (drag !== null) {
+    if (Math.abs(x - drag) > 4) dragged = true;
+    if (dragged) {
+      const a = Math.max(Math.min(x, drag), 0), b = Math.min(Math.max(x, drag), plotWidth());
+      selection.hidden = false;
+      selection.style.cssText = `left:${labelWidth() + a}px;width:${b - a}px;height:100%`;
+      showTip(event, duration(tOf(b) - tOf(a)), "Release to zoom in");
+      return;
+    }
+  }
+  cursor.hidden = x < 0;
+  cursor.style.left = labelWidth() + x + "px";
+  const node = event.target.closest(".row");
+  if (!node) { tip.hidden = true; return; }
+  const { proc: p, thread } = rows[node.dataset.i];
+  const signal = event.target.signal;
+  if (signal) {
+    showTip(event, signal.sig, signal.from ? `sent by PID ${signal.from}` : "sent by the kernel", `at ${duration(signal.t)}`);
+  } else if (thread) {
+    showTip(event, `${thread.name || "thread"} ${thread.tid}`, duration((thread.end === null ? p.stop : thread.end) - thread.start));
+  } else {
+    const at = x < 0 ? null : p.segments.find(s => tOf(x) >= s.from && tOf(x) < s.to);
+    const text = p.execs.length ? p.argv.join(" ") : p.program;
+    showTip(event, `${duration(p.stop - p.start)}, ${outcome(p)}`,
+      text.length > 240 ? text.slice(0, 240) + "…" : text,
+      at && at.fork ? "Here: forked, before exec" : at && p.segments.length > 2 ? `Here: running ${at.program}` : `PID ${p.pid}`);
+  }
+});
+rowsEl.addEventListener("pointerleave", () => { tip.hidden = true; cursor.hidden = true; });
+rowsEl.addEventListener("pointerdown", event => {
+  dragged = false;
+  if (event.button === 0 && event.pointerType === "mouse" && plotX(event) >= 0) { drag = plotX(event); event.preventDefault(); scroll.focus({ preventScroll: true }); }
+});
+addEventListener("pointerup", event => {
+  if (drag !== null && dragged) {
+    const x = Math.min(Math.max(plotX(event), 0), plotWidth());
+    setView(tOf(Math.min(x, drag)), tOf(Math.max(x, drag)));
+  }
+  drag = null;
+  selection.hidden = true;
+});
+rowsEl.addEventListener("click", event => {
+  const node = event.target.closest(".row");
+  if (dragged || !node) return;
+  const p = rows[node.dataset.i].proc;
+  if (event.target.closest(".toggle") && p.children.length) toggleFold(p);
+  else select(p === state.selected ? null : p, false);
+});
+rowsEl.addEventListener("dblclick", event => {
+  const node = event.target.closest(".row");
+  if (!node || plotX(event) < 0) return;
+  const p = rows[node.dataset.i].proc, pad = (p.stop - p.start) * .08;
+  setView(p.start - pad, p.stop + pad);
+});
+
+$("timeline").addEventListener("wheel", event => {
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault();
+    zoom(Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * .006), tOf(Math.max(plotX(event), 0)));
+  } else {
+    const dx = event.shiftKey ? event.deltaY || event.deltaX : event.deltaX;
+    if (Math.abs(dx) <= Math.abs(event.shiftKey ? 0 : event.deltaY)) return;
+    event.preventDefault();
+    const shift = dx / plotWidth() * (view.to - view.from);
+    setView(view.from + shift, view.to + shift);
+  }
+}, { passive: false });
+
+/* On the overview, drag picks the visible range and a click centres it. */
+let brush = null;
+const overviewTime = event => {
+  const box = overview.getBoundingClientRect();
+  return Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1) * DURATION;
+};
+overview.addEventListener("pointerdown", event => {
+  brush = { t: overviewTime(event), moved: false };
+  overview.setPointerCapture(event.pointerId);
+});
+overview.addEventListener("pointermove", event => {
+  const t = overviewTime(event);
+  if (brush) {
+    if (Math.abs(t - brush.t) > DURATION * .005) brush.moved = true;
+    if (brush.moved) setView(Math.min(t, brush.t), Math.max(t, brush.t));
+  }
+  let lo = 0, hi = alive.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (alive[mid][0] <= t) lo = mid + 1; else hi = mid; }
+  const n = lo ? alive[lo - 1][1] : 0;
+  showTip(event, `${n} process${n === 1 ? "" : "es"}`, `at ${duration(t)}`);
+});
+overview.addEventListener("pointerup", event => {
+  if (brush && !brush.moved) {
+    const half = (view.to - view.from) / 2, t = overviewTime(event);
+    setView(t - half, t + half);
+  }
+  brush = null;
+});
+overview.addEventListener("pointerleave", () => { tip.hidden = true; });
+
+function toggleFold(p) {
+  if (state.collapsed.has(p)) state.collapsed.delete(p); else state.collapsed.add(p);
+  refresh();
+}
+
+scroll.addEventListener("keydown", event => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const p = state.selected;
+  const move = step => {
+    let i = p && rows[p.row] && rows[p.row].proc === p ? p.row + step : 0;
+    while (rows[i] && rows[i].thread) i += step;
+    if (rows[i]) select(rows[i].proc, true);
+  };
+  const keys = {
+    ArrowDown: () => move(1), ArrowUp: () => move(-1),
+    ArrowRight: () => { if (p && state.collapsed.has(p)) toggleFold(p); else if (p && p.children.length) move(1); },
+    ArrowLeft: () => {
+      if (p && p.children.length && !state.collapsed.has(p)) toggleFold(p);
+      else if (p && p.parent !== null) select(procs[p.parent], true);
+    },
+    Escape: () => select(null, false),
+    "+": () => zoom(.6), "=": () => zoom(.6), "-": () => zoom(1 / .6), "0": () => setView(0, DURATION),
+  };
+  if (keys[event.key]) { event.preventDefault(); keys[event.key](); }
+});
+scroll.addEventListener("scroll", redraw);
+
+/* ---------- controls ---------------------------------------------------- */
+
+function refresh() { buildRows(); redraw(); }
+
+function pressable(id, key, after) {
+  $(id).addEventListener("click", () => {
+    state[key] = !state[key];
+    $(id).setAttribute("aria-pressed", state[key]);
+    after();
+  });
+}
+pressable("failed", "failed", () => { scroll.scrollTop = 0; refresh(); });
+pressable("threads", "threads", refresh);
+pressable("critical", "critical", () => { if (state.critical) select(null, false); else redraw(); });
+pressable("as-table", "table", () => {
+  $("timeline").hidden = state.table;
+  $("table").hidden = !state.table;
+  redraw();
+});
+$("search").addEventListener("input", event => {
+  state.query = event.target.value.trim().toLowerCase();
+  scroll.scrollTop = 0;
+  refresh();
+});
+$("collapse").addEventListener("click", () => {
+  if (state.collapsed.size) state.collapsed.clear();
+  else for (const p of procs) if (p.children.length && p.parent !== null) state.collapsed.add(p);
+  $("collapse").textContent = state.collapsed.size ? "Expand all" : "Collapse all";
+  refresh();
+});
+$("zoom-in").addEventListener("click", () => zoom(.6));
+$("zoom-out").addEventListener("click", () => zoom(1 / .6));
+$("zoom-reset").addEventListener("click", () => setView(0, DURATION));
+$("theme").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+});
+
+/* ---------- start ------------------------------------------------------- */
+
+const title = commandLine(trace.command);
+document.title = title.slice(0, 80) + " · proctape";
+$("command").textContent = title;
+$("command").title = title;
+$("meta").textContent = `${outcome(procs[0])} · ${new Date(trace.started_at_ms).toLocaleString()} · ${trace.cwd || ""}`;
+
+const cpu = procs.reduce((s, p) => s + (p.cpu || 0), 0), failures = procs.filter(p => p.failed).length;
+for (const [label, value] of [
+  ["Duration", duration(DURATION)], ["CPU time", duration(cpu)], ["Processes", String(procs.length)],
+  ["Most at once", String(peak)], ["Failed", String(failures)],
+]) $("stats").append(el("div", {}, el("dt", {}, label), el("dd", {}, value)));
+
+$("legend").append(...topPrograms.map(p => el("span", {}, el("i", { class: "swatch", style: { background: colorOf(p) } }), p)));
+if (programTime.size > PROGRAM_COLORS)
+  $("legend").append(el("span", {}, el("i", { class: "swatch", style: { background: "var(--other)" } }), "Other"));
+$("legend").append(el("span", {}, el("i", { class: "swatch fork", style: { background: "var(--ink-2)" } }), "Forked, before exec"));
+$("overview-label").textContent = `Processes at once, up to ${peak}`;
+$("threads").hidden = !procs.some(p => p.threads.length);
+$("failed").hidden = failures === 0;
+
+buildRows();
+renderSide();
+new ResizeObserver(() => { if (!state.table) { renderOverview(); redraw(); } }).observe($("timeline"));
+</script>
+</body>
+</html>
