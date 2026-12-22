@@ -1,5 +1,7 @@
 # proctape
 
+![proctape: see every process a command started, on a timeline](docs/media/cover.jpg)
+
 Run any command and see every process it created, on an interactive timeline.
 
 ```sh
@@ -19,6 +21,19 @@ plain JavaScript that is embedded into the binary.
 
 [docs/example.html](docs/example.html) is a real recording: download it and open
 it in a browser.
+
+## Demo
+
+[![Watch the video (30 s)](docs/media/proctape-demo.gif)](docs/media/proctape-demo.mp4)
+
+[Watch the video (30 s)](docs/media/proctape-demo.mp4)
+
+<p>
+  <a href="docs/media/zoom.jpg"><img src="docs/media/zoom.jpg" width="49%" alt="A zoomed timeline with the details of one compiler process"></a>
+  <a href="docs/media/tree.jpg"><img src="docs/media/tree.jpg" width="49%" alt="The text tree of a script, with the failed step highlighted"></a>
+</p>
+
+<sub>Real recordings: a parallel build of <a href="https://github.com/ytetemir-stack/c-shell">c-shell</a> and a small script with a missing file. The report is the actual HTML page; the windows and the cursor are drawn, and waiting is cut.</sub>
 
 ## The critical path
 
